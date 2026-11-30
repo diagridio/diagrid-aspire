@@ -26,4 +26,23 @@ public class ReleaseWorkflowAuthTests
         var login = lines.Single(l => l.Contains("uses: NuGet/login@", StringComparison.Ordinal));
         Assert.Matches(@"uses: NuGet/login@[0-9a-f]{40} # v\d+\.\d+\.\d+", login);
     }
+
+    // A dispatch run packs and uploads an artifact; it must not mint a publishing key. The login step ran on
+    // dispatch for exactly as long as it took to prove the trusted publishing policy without publishing, before
+    // the first release under it. Keeping that open afterwards means anyone who can press "Run workflow" can
+    // mint a key that publishes under the Diagrid account.
+    [Fact]
+    public void ADispatchRunCannotMintAPublishingKey()
+    {
+        var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "packaging", "release.yaml"));
+
+        Assert.DoesNotContain(
+            lines,
+            l => l.Contains("if:", StringComparison.Ordinal)
+                && l.Contains("workflow_dispatch", StringComparison.Ordinal));
+
+        // The gate the key-minting steps share with the push: only a release event publishes.
+        var gated = lines.Count(l => l.Trim() == "if: steps.choose_version.outputs.publish == 'true'");
+        Assert.Equal(3, gated);
+    }
 }
