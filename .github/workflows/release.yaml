@@ -19,11 +19,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # The workflow grants contents: read; this adds the OIDC token to the one job that trades it for a
+    # publishing key. Nothing else in the repo needs id-token, so it is granted here rather than above.
+    permissions:
+      contents: read
+      id-token: write
+
     steps:
 
       # Checkout first: the later steps need the sources, and on a release event this resolves to the tagged commit.
-      # Actions are pinned by commit SHA, as in ci.yaml -- this job holds NUGET_API_KEY, so it is the last place
-      # that should float on a mutable tag.
+      # Actions are pinned by commit SHA, as in ci.yaml -- this job can mint a key that publishes under the
+      # Diagrid account, so it is the last place that should float on a mutable tag.
       - name: "Checkout"
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -87,12 +93,39 @@ jobs:
           path: ./Hosting.Diagrid/nupkg/*.*nupkg
           if-no-files-found: error
 
+      # NuGet/login reads this and says nothing useful when it is empty, so the precondition is checked here
+      # where the message can name the fix. It is a nuget.org profile name, not a credential, which is why
+      # it is a repository variable rather than a secret.
+      - name: "Check the nuget.org user is configured"
+        if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          NUGETORG_USER: ${{ vars.NUGETORG_DIAGRID_USER }}
+        run: |
+          if [ -z "$NUGETORG_USER" ]; then
+            echo "::error::Repository variable NUGETORG_DIAGRID_USER is not set. It holds the nuget.org profile name that owns the trusted publishing policy for diagridio/diagrid-aspire."
+            exit 1
+          fi
+
+      # Trades the job's OIDC token for a nuget.org key that lives one hour and can be used once, so no
+      # long-lived key is stored in this public repo. It needs a trusted publishing policy on nuget.org
+      # naming repository owner diagridio, repository diagrid-aspire and workflow file release.yaml.
+      #
+      # It also runs on workflow_dispatch, where the push below does not: a dry run then proves the policy
+      # and the user name without publishing anything. Drop that half of the condition once a real release
+      # has gone out.
+      - name: "NuGet login (OIDC)"
+        id: nuget_login
+        if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        uses: NuGet/login@ebc737b6fc418a6ca0073cf116ec8dc156d8b81e # v1.2.0
+        with:
+          user: ${{ vars.NUGETORG_DIAGRID_USER }}
+
       # No --skip-duplicate: a version that already exists means this release was already published, and that
       # should fail the job rather than pass silently and leave someone believing they shipped.
       - name: "Publish to NuGet.org"
         if: steps.choose_version.outputs.publish == 'true'
         working-directory: ./Hosting.Diagrid
-        run: dotnet nuget push ./nupkg/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key ${{ secrets.NUGET_API_KEY }}
+        run: dotnet nuget push ./nupkg/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
 
       - name: "Dry run summary"
         if: steps.choose_version.outputs.publish != 'true'
