@@ -70,6 +70,44 @@ public class ProjectDescriptorTests
              "--wait", "--disable-app-tunnels", "--ignore-if-exists"],
             Commands.BuildCreateProjectArgs("demo", new() { DisableAppTunnels = true }));
 
+    // --- the managed workflow store, which the CLI turns on by default from 1.119.0 ---
+
+    // The bug this guards: while the option was a plain bool, false and unset built the same command line,
+    // so an AppHost that said "no managed workflow store" got one anyway.
+    [Fact]
+    public void An_unset_managed_workflow_store_differs_from_an_explicit_false()
+        => Assert.NotEqual(
+            Commands.BuildCreateProjectArgs("demo", new()),
+            Commands.BuildCreateProjectArgs("demo", new() { EnableManagedWorkflow = false }));
+
+    [Fact]
+    public void Sends_neither_managed_workflow_flag_when_it_is_unset()
+    {
+        var arguments = Commands.BuildCreateProjectArgs("demo", new());
+
+        Assert.DoesNotContain("--enable-managed-workflow", arguments);
+        Assert.DoesNotContain("--disable-managed-workflow", arguments);
+    }
+
+    // The CLI marks the two mutually exclusive, so emitting both is a hard failure at create time.
+    [Theory]
+    [InlineData(true, "--enable-managed-workflow")]
+    [InlineData(false, "--disable-managed-workflow")]
+    public void Sends_exactly_one_managed_workflow_flag_when_it_is_set(bool value, string expected)
+    {
+        var arguments = Commands.BuildCreateProjectArgs("demo", new() { EnableManagedWorkflow = value });
+
+        Assert.Contains(expected, arguments);
+        Assert.Single(arguments, a => a is "--enable-managed-workflow" or "--disable-managed-workflow");
+    }
+
+    [Fact]
+    public void Disabling_the_managed_workflow_store_sends_the_disable_flag_where_the_enable_flag_sat()
+        => Assert.Equal(
+            ["project", "create", "demo", "--deploy-managed-pubsub=false", "--deploy-managed-kv=false",
+             "--disable-managed-workflow", "--wait", "--ignore-if-exists"],
+            Commands.BuildCreateProjectArgs("demo", new() { EnableManagedWorkflow = false }));
+
     [Fact]
     public void Provisioner_maps_every_descriptor_member_to_the_cli_options()
     {
@@ -97,6 +135,7 @@ public class ProjectDescriptorTests
     {
         var d = new ProjectDescriptor { EnableManagedWorkflow = true };
 
+        Assert.Null(new ProjectDescriptor().EnableManagedWorkflow);
         Assert.Null(d.Region);
         Assert.Null(d.RegionGroup);
         Assert.Null(d.GlobalIdMaxBodySize);

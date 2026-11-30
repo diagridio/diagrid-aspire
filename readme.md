@@ -23,7 +23,7 @@ What you get from the AppHost:
 - The [Diagrid CLI](https://docs.diagrid.io/references/catalyst/cli-reference/intro), **1.85.0 or newer**. Provisioning checks the installed version up front and fails if it is older. If the version cannot be read, the check is skipped with a warning.
 - .NET 8, 9 or 10.
 
-> **Upgrading from 1.x?** Read [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) first. Three of the changes alter behavior without producing a compile error, and one of them affects live message delivery.
+> **Upgrading from 1.x?** Read [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20) first. Four of the changes alter behavior without producing a compile error, and one of them affects live message delivery.
 
 ## Getting Started
 
@@ -290,7 +290,7 @@ If you are upgrading an existing AppHost, read this section before you run it.
 
 ### Before you upgrade
 
-These three change behavior **without any compile error**. The first affects live message delivery.
+These four change behavior **without any compile error**. The first affects live message delivery.
 
 1. **Duplicate topic delivery until you delete the old subscription.** Generated subscription names changed from `{app}-pubsub` to `{app}-pubsub-{topic}`. The old scheme crashed as soon as an app subscribed to a second topic, so this was necessary. The consequence for an existing project: the first run creates the new subscription and leaves the old `{app}-pubsub` one in place, so **the topic is delivered twice** to your app. This looks like a bug in your app, not an incomplete upgrade. Delete the old subscription once per project and app:
 
@@ -303,7 +303,9 @@ These three change behavior **without any compile error**. The first affects liv
 
 2. **Scopes and metadata are reset on every run.** Components and subscriptions now reconcile — see [How provisioning behaves on re-run](#how-provisioning-behaves-on-re-run). Scopes or metadata that you set in the portal or with the CLI are **overwritten**. Put them in the AppHost.
 
-3. **`AddCatalystProject()` with no name now throws** for AppHosts that use top-level statements, which is the default Aspire template. This used to fall back silently to a project called `aspire`, which meant every such AppHost shared one project name in Diagrid. Pass a name: `AddCatalystProject("my-project")`. The exception names the `customProjectName` parameter.
+3. **`EnableManagedWorkflow = false` now removes the workflow store it used to leave alone.** The property is `bool?` instead of `bool`, because the CLI changed underneath it: from CLI 1.119.0 a new project gets a Diagrid-managed workflow store by default, and `--disable-managed-workflow` is what turns it off. While the property was a plain `bool`, `false` and "never set" built the same command line, so an AppHost that said it wanted no workflow store quietly got one. Now `false` sends `--disable-managed-workflow` and means it, which needs CLI 1.119.0 or newer and leaves you to supply a transactional state store for workflows yourself. Leave the property unset to take whatever the CLI defaults to, and nothing about your CLI version has to change. Setting it to `true` still sends `--enable-managed-workflow`, which is hidden from the CLI's help but still accepted.
+
+4. **`AddCatalystProject()` with no name now throws** for AppHosts that use top-level statements, which is the default Aspire template. This used to fall back silently to a project called `aspire`, which meant every such AppHost shared one project name in Diagrid. Pass a name: `AddCatalystProject("my-project")`. The exception names the `customProjectName` parameter.
 
 ### Breaking API changes
 
@@ -370,7 +372,7 @@ Renaming `CatalystProvisioner` to `ICatalystProvisioner` and adding the `Async` 
 - **A published version is permanent.** NuGet does not allow republishing a version — a bad one can only be *unlisted*, and anyone who already referenced it keeps resolving it. This is why step 2 exists and why the workflow validates the tag.
 - **The push does not use `--skip-duplicate`.** If the version already exists the job fails, rather than going green and leaving you believing you shipped.
 - **Nothing publishes except a published release.** `workflow_dispatch` is pack-and-upload only. It used to push as well, which is how the placeholder version `0.0.0-development` reached NuGet.org.
-- **The release holds no NuGet key.** The job trades its GitHub OIDC token for a nuget.org key that lives one hour, so nothing long-lived sits in this public repo. Two things have to be in place for that: a trusted publishing policy on nuget.org naming repository owner `diagridio`, repository `diagrid-aspire` and workflow file `release.yaml`, with a scope that allows publishing new packages; and the repository variable `NUGETORG_DIAGRID_USER`, holding the nuget.org profile name that owns the policy. It is a variable rather than a secret because a profile name is not a credential. A dry run exercises the login without publishing, so you can prove both before tagging anything.
+- **The release holds no NuGet key.** The job trades its GitHub OIDC token for a nuget.org key that lives one hour, so nothing long-lived sits in this public repo. Two things have to be in place for that: a trusted publishing policy on nuget.org naming repository owner `diagridio`, repository `diagrid-aspire` and workflow file `release.yaml`, with a scope that allows publishing new packages; and the repository variable `NUGETORG_DIAGRID_USER`, holding the nuget.org profile name of the person who *created* the policy. That last part is the one that trips people up: even where the policy sits under the `Diagrid` organization and publishes packages the organization owns, the login wants the creator's own profile name, and answers `No matching trust policy owned by user 'Diagrid' was found` if you give it the organization instead. It is a variable rather than a secret because a profile name is not a credential. A dry run exercises the login without publishing, so you can prove both before tagging anything.
 - **The package is MIT licensed.** The `LICENSE` file at the repo root and `PackageLicenseExpression` in `Hosting.Diagrid/Hosting.Diagrid.csproj` must stay in agreement — GitHub reads the first, NuGet.org renders the second.
 
 ## Additional Resources

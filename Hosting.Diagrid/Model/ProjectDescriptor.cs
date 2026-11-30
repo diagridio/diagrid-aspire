@@ -9,7 +9,13 @@ namespace Diagrid.Aspire.Hosting.Model;
 /// </remarks>
 public record ProjectDescriptor
 {
-    public bool EnableManagedWorkflow { get; init; }
+    /// <summary>
+    /// Create-time only. Leave it unset to take the CLI's default, which from 1.119.0 is a Diagrid-managed
+    /// workflow store wherever the region supports workflows. Set it to false to create the project without
+    /// one, which needs CLI 1.119.0 or newer and means bringing your own transactional state store for
+    /// workflows. Before 2.0 this was a plain bool whose false was indistinguishable from unset.
+    /// </summary>
+    public bool? EnableManagedWorkflow { get; init; }
 
     /// <summary>Region to create the project in (--region). Mutually exclusive with <see cref="RegionGroup"/>.</summary>
     public string? Region { get; init; }
