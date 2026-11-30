@@ -184,8 +184,10 @@ internal static class Commands
     /// <summary>
     /// Fails with an install message when the CLI is missing, and an upgrade message when it is below the floor.
     /// Fails OPEN (a warning) when the version cannot be read: the check only improves an error message.
+    /// Returns the version it read, or null when it could not read one, so later steps can gate a capability on it
+    /// without spawning the CLI a second time.
     /// </summary>
-    public static async Task EnsureSupportedVersionAsync(ILogger logger, CancellationToken cancellationToken)
+    public static async Task<Version?> EnsureSupportedVersionAsync(ILogger logger, CancellationToken cancellationToken)
     {
         var arguments = BuildVersionArgs();
         CliResult result;
@@ -202,13 +204,16 @@ internal static class Commands
         if (result.ExitCode != 0)
         {
             logger.LogWarning("{Message}", DiagridCli.UnreadableVersionWarning($"'diagrid version' exited with code {result.ExitCode}"));
-            return;
+            return null;
         }
 
         if (!DiagridCli.EnsureSupportedVersion(arguments, result.StdOut))
         {
             logger.LogWarning("{Message}", DiagridCli.UnreadableVersionWarning("'diagrid version' printed no recognisable 'Version:' line"));
+            return null;
         }
+
+        return DiagridCli.ParseVersion(result.StdOut, out _);
     }
 
     internal static string[] BuildWhoamiArgs() => ["whoami"];
@@ -248,7 +253,12 @@ internal static class Commands
 
         arguments.Add($"--deploy-managed-pubsub={(options.DeployManagedPubsub ? "true" : "false")}");
         arguments.Add($"--deploy-managed-kv={(options.DeployManagedKv ? "true" : "false")}");
-        AddFlagArgument(arguments, "--enable-managed-workflow", options.EnableManagedWorkflow);
+        // The CLI marks these two mutually exclusive, and both are bare bool flags rather than the --flag=value
+        // form used above, so this sends one or neither. Unset means "whatever the CLI defaults to".
+        if (options.EnableManagedWorkflow is { } managedWorkflow)
+        {
+            arguments.Add(managedWorkflow ? "--enable-managed-workflow" : "--disable-managed-workflow");
+        }
         AddFlagArgument(arguments, "--wait", options.Wait);
         AddFlagArgument(arguments, "--use", options.Use);
         AddFlagArgument(arguments, "--disable-app-tunnels", options.DisableAppTunnels);

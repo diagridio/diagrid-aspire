@@ -34,6 +34,18 @@ public class ProjectDetailsParsingTests
         Assert.Equal(new Uri("https://grpc-prj00000000.cloud.r1.diagrid.io:443"), d.GrpcEndpoint);
     }
 
+    // The fixture is captured from a real CLI, so this reads as the CLI's own default rather than a choice made
+    // here: from CLI 1.119.0 a new project gets a Diagrid-managed workflow store wherever the region supports
+    // workflows. It was false in every fixture captured before that. Drift back to false means the default moved
+    // again, and ProjectDescriptor.EnableManagedWorkflow's documented meaning moves with it.
+    [Fact]
+    public void A_project_captured_from_a_current_cli_has_the_managed_workflow_store_on_by_default()
+    {
+        var spec = CliProjectDetails.Parse(Fixture("project-get-ready.json")).Spec;
+
+        Assert.True(spec.DefaultWorkflowStoreEnabled);
+    }
+
     [Theory]
     [InlineData("""{"metadata":{},"spec":{}}""")]
     [InlineData("""{"metadata":{},"spec":{},"status":{"endpoints":{}}}""")]

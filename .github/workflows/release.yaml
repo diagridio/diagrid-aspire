@@ -95,14 +95,15 @@ jobs:
 
       # NuGet/login reads this and says nothing useful when it is empty, so the precondition is checked here
       # where the message can name the fix. It is a nuget.org profile name, not a credential, which is why
-      # it is a repository variable rather than a secret.
+      # it is a repository variable rather than a secret. The name wanted is the policy's CREATOR, not the
+      # account that owns the packages: 'Diagrid' is rejected with "No matching trust policy owned by user".
       - name: "Check the nuget.org user is configured"
         if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
         env:
           NUGETORG_USER: ${{ vars.NUGETORG_DIAGRID_USER }}
         run: |
           if [ -z "$NUGETORG_USER" ]; then
-            echo "::error::Repository variable NUGETORG_DIAGRID_USER is not set. It holds the nuget.org profile name that owns the trusted publishing policy for diagridio/diagrid-aspire."
+            echo "::error::Repository variable NUGETORG_DIAGRID_USER is not set. It holds the nuget.org profile name of whoever created the trusted publishing policy for diagridio/diagrid-aspire, not the Diagrid organization name."
             exit 1
           fi
 
@@ -111,8 +112,8 @@ jobs:
       # naming repository owner diagridio, repository diagrid-aspire and workflow file release.yaml.
       #
       # It also runs on workflow_dispatch, where the push below does not: a dry run then proves the policy
-      # and the user name without publishing anything. Drop that half of the condition once a real release
-      # has gone out.
+      # and the user name without publishing anything, which is how run 46425952078 confirmed both. Drop that
+      # half of the condition once a real release has gone out.
       - name: "NuGet login (OIDC)"
         id: nuget_login
         if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'

@@ -20,6 +20,15 @@ internal static class DiagridCli
     /// </summary>
     internal const string MinimumVersion = "1.85.0";
 
+    /// <summary>
+    /// The CLI release that added <c>--disable-managed-workflow</c> (cloudgrid 1479f43207, "add
+    /// --disable-managed-workflow and stop sending false by default", CLI 1.119.0, 2026-11-04). That release also
+    /// turned the Diagrid-managed workflow store on by default and hid <c>--enable-managed-workflow</c>.
+    /// Unlike <see cref="MinimumVersion"/> this one IS spec-derived, so it is checked only on the path that needs
+    /// it: an AppHost that never asks to disable the store keeps working on an older CLI.
+    /// </summary>
+    internal const string DisableManagedWorkflowVersion = "1.119.0";
+
     internal const string DocsUrl = "https://docs.diagrid.io";
 
     internal static DiagridCliException NotInstalled(IReadOnlyList<string> arguments, Win32Exception inner)
@@ -55,6 +64,21 @@ internal static class DiagridCli
                 + "It was not tested against older releases, and commands it relies on, such as "
                 + "'diagrid project create --ignore-if-exists' and 'diagrid app create --ignore-if-exists', may be unavailable there. "
                 + $"Upgrade the diagrid CLI ({DocsUrl}) and try again.");
+
+    internal static DiagridCliException CannotDisableManagedWorkflow(IReadOnlyList<string> arguments, string found)
+        => new(
+            arguments,
+            0,
+            string.Empty,
+            $"The diagrid CLI is version {found}, but creating a project without the Diagrid-managed workflow store "
+                + $"needs {DisableManagedWorkflowVersion} or newer: that is the release which added "
+                + "'--disable-managed-workflow'. Either upgrade the diagrid CLI "
+                + $"({DocsUrl}), or leave EnableManagedWorkflow unset to take the CLI's own default.");
+
+    internal static string ManagedWorkflowUnreadableVersionWarning()
+        => "Could not work out which version of the diagrid CLI is installed, so the check for "
+            + $"'--disable-managed-workflow' (added in {DisableManagedWorkflowVersion}) was skipped. "
+            + $"Continuing anyway: if the create fails with an unknown flag, upgrade the CLI ({DocsUrl}).";
 
     /// <summary>
     /// Reads the version from <c>diagrid version</c> output. The command has no JSON mode (<c>--output</c> is an

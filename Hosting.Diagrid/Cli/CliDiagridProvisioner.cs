@@ -10,10 +10,17 @@ namespace Diagrid.Aspire.Hosting.Cli;
 
 public class CliDiagridProvisioner : IDiagridProvisioner
 {
+    // What preflight learned about the CLI, kept so a later step can gate a capability on the version without
+    // spawning 'diagrid version' again. Null means preflight could not read a version, or never ran.
+    private Version? _cliVersion;
+    private ILogger? _logger;
+
     public async Task InitializeAsync(ILogger logger, CancellationToken cancellationToken = default)
     {
+        _logger = logger;
+
         // Preflight, in this order: nothing below is worth running against a missing, too-old or signed-out CLI.
-        await Commands.EnsureSupportedVersionAsync(logger, cancellationToken);
+        _cliVersion = await Commands.EnsureSupportedVersionAsync(logger, cancellationToken);
         await Commands.EnsureLoggedInAsync(cancellationToken);
 
         // Best-effort courtesy: every command passes --project explicitly, so nothing depends on this succeeding.
@@ -54,7 +61,37 @@ public class CliDiagridProvisioner : IDiagridProvisioner
 
     public async Task CreateProjectAsync(string projectName, ProjectDescriptor descriptor, CancellationToken cancellationToken)
     {
-        await Commands.CreateProjectAsync(projectName, ToCreateOptions(descriptor), cancellationToken);
+        var options = ToCreateOptions(descriptor);
+
+        // Only the disable path needs a newer CLI than the floor, so it is the only one checked. Everything else
+        // here works on 1.85.0, and an AppHost that never touches the workflow store must not be forced to upgrade.
+        if (descriptor.EnableManagedWorkflow is false)
+        {
+            EnsureTheCliCanDisableManagedWorkflow(projectName, options);
+        }
+
+        await Commands.CreateProjectAsync(projectName, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Fails before the create when the CLI is too old to understand <c>--disable-managed-workflow</c>, so the
+    /// message names the capability rather than leaving the CLI to say "unknown flag". Fails OPEN when no version
+    /// could be read, matching the floor check: an unrecognised version format must not become an outage.
+    /// </summary>
+    private void EnsureTheCliCanDisableManagedWorkflow(string projectName, CreateProjectOptions options)
+    {
+        if (_cliVersion is null)
+        {
+            _logger?.LogWarning("{Message}", DiagridCli.ManagedWorkflowUnreadableVersionWarning());
+            return;
+        }
+
+        if (_cliVersion < Version.Parse(DiagridCli.DisableManagedWorkflowVersion))
+        {
+            throw DiagridCli.CannotDisableManagedWorkflow(
+                Commands.BuildCreateProjectArgs(projectName, options),
+                _cliVersion.ToString());
+        }
     }
 
     internal static CreateProjectOptions ToCreateOptions(ProjectDescriptor descriptor) => new()

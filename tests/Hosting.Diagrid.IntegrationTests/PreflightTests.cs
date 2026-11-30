@@ -125,6 +125,80 @@ public class PreflightTests
         Assert.Contains("diagrid login", ex.Message, StringComparison.Ordinal);
     }
 
+    // --- the managed workflow store capability, which needs a CLI that knows --disable-managed-workflow ---
+
+    /// <summary>A provisioner that has run preflight against whatever scenario the fake is already set to.</summary>
+    private static async Task<CliDiagridProvisioner> Initialized()
+    {
+        var provisioner = new CliDiagridProvisioner();
+        await provisioner.InitializeAsync(new CapturingLogger(), default);
+        return provisioner;
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Disabling_the_managed_workflow_store_is_refused_when_the_cli_predates_the_flag()
+    {
+        using var fake = new FakeDiagridFixture();
+        fake.SetScenario(Healthy("1.118.9"));
+        var provisioner = await Initialized();
+
+        var ex = await Assert.ThrowsAsync<DiagridCliException>(
+            () => provisioner.CreateProjectAsync("demo", new ProjectDescriptor { EnableManagedWorkflow = false }, default));
+
+        Assert.Contains("is version 1.118.9,", ex.Message, StringComparison.Ordinal);
+        Assert.Contains($"needs {DiagridCli.DisableManagedWorkflowVersion} or newer", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("--disable-managed-workflow", ex.Message, StringComparison.Ordinal);
+        // Refused before the CLI was asked to create anything.
+        Assert.DoesNotContain(fake.Invocations, i => i is ["project", "create", ..]);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task Disabling_the_managed_workflow_store_reaches_a_cli_that_knows_the_flag()
+    {
+        using var fake = new FakeDiagridFixture();
+        fake.SetScenario(Healthy(DiagridCli.DisableManagedWorkflowVersion));
+        var provisioner = await Initialized();
+
+        await provisioner.CreateProjectAsync("demo", new ProjectDescriptor { EnableManagedWorkflow = false }, default);
+
+        Assert.Contains(fake.Invocations, i => i.Contains("--disable-managed-workflow"));
+    }
+
+    // Only the disable path needs the newer CLI. Leaving the option alone must never force an upgrade.
+    [Fact(Timeout = 30_000)]
+    public async Task An_unset_managed_workflow_store_asks_nothing_of_an_older_cli()
+    {
+        using var fake = new FakeDiagridFixture();
+        fake.SetScenario(Healthy("1.118.9"));
+        var provisioner = await Initialized();
+
+        await provisioner.CreateProjectAsync("demo", new ProjectDescriptor(), default);
+
+        var create = Assert.Single(fake.Invocations, i => i is ["project", "create", ..]);
+        Assert.DoesNotContain("--disable-managed-workflow", create);
+        Assert.DoesNotContain("--enable-managed-workflow", create);
+    }
+
+    // Fails open, like the floor check: an unreadable version warns rather than blocking the create.
+    [Fact(Timeout = 30_000)]
+    public async Task An_unreadable_version_warns_but_still_disables_the_managed_workflow_store()
+    {
+        using var fake = new FakeDiagridFixture();
+        fake.SetScenario(new Scenario { Responses = [new() { ArgsMatch = "version", StdOut = "Version: banana\n" }, Whoami(), AnythingElseSucceeds()] });
+        var logger = new CapturingLogger();
+        var provisioner = new CliDiagridProvisioner();
+        await provisioner.InitializeAsync(logger, default);
+
+        await provisioner.CreateProjectAsync("demo", new ProjectDescriptor { EnableManagedWorkflow = false }, default);
+
+        Assert.Contains(fake.Invocations, i => i.Contains("--disable-managed-workflow"));
+        Assert.Contains(logger.Warnings, w => w.Contains("--disable-managed-workflow", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_disable_managed_workflow_constant_changes_only_deliberately()
+        => Assert.Equal("1.119.0", DiagridCli.DisableManagedWorkflowVersion);
+
     // --- InitializeAsync, against the fake ---
 
     [Fact(Timeout = 30_000)]
