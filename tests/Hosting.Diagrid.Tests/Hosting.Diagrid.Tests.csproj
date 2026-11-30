@@ -38,6 +38,7 @@
     <!-- Read as data by the packaging tests. Copied, not referenced, so the assertions survive the
          output-path differences between the three target frameworks. -->
     <Content Include="..\..\Hosting.Diagrid\Hosting.Diagrid.csproj" Link="packaging\Hosting.Diagrid.csproj" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\properties\logo.png" Link="packaging\logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\.github\workflows\release.yaml" Link="packaging\release.yaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\.github\workflows\ci.yaml" Link="packaging\ci.yaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\global.json" Link="packaging\global.json" CopyToOutputDirectory="PreserveNewest" />
