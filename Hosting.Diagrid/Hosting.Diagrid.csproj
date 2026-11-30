@@ -46,11 +46,14 @@
     
     <ItemGroup>
         <!--
-            logo.png is generated from logo.svg, which came from diagridio/dotnet-ai, with:
-              magick -background none -density 1200 properties/logo.svg                 -resize 128x128 -gravity center -extent 128x128 -depth 8 properties/logo.png
-            128x128 is NuGet's recommended icon size. None, not Content: the icon is packaging
-            input, not something a consuming build should carry. The value of PackageIcon must
-            match an archive entry path exactly, or nuget.org renders a default icon.
+            logo.png is the icon served at https://www.nuget.org/profiles/Diagrid, 512x512 on a dark
+            background, so every Diagrid package shows the same mark as the account that publishes it.
+            properties/logo.svg is NOT its source: that is the older 39x40 transparent mark, whose dark D
+            disappears against nuget.org's white page. It is kept because other things use it, and a test
+            pins logo.png by hash so regenerating from the svg cannot quietly undo this.
+            None, not Content: the icon is packaging input, not something a consuming build should carry.
+            The value of PackageIcon must match an archive entry path exactly, or nuget.org renders a
+            default icon.
         -->
         <None Include="../properties/logo.png" Pack="true" PackagePath="/" />
         <Content Include="../readme.md" Pack="true" PackagePath="/">

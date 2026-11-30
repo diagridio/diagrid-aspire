@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Xml.Linq;
 
 namespace Hosting.Diagrid.Tests;
@@ -24,5 +25,20 @@ public class PackageIconTests
         // Both halves matter: the archive entry path comes from PackagePath, so packing the right file to
         // "icons/" would make the nuspec's logo.png unresolvable again while an Include-only check stayed green.
         Assert.Contains(packaged, p => p.Item2.EndsWith(icon, StringComparison.Ordinal) && (p.Item1 == "/" || p.Item1.Length == 0));
+    }
+
+    // Every Diagrid package should carry the icon shown at https://www.nuget.org/profiles/Diagrid, so that a
+    // reader scanning nuget.org sees one mark rather than four. Pinned by content, because the ways this has
+    // drifted before were all silent: a package shipping the transparent mark whose dark D vanishes against a
+    // white page, a 39x40 thumbnail scaled up into a blur, a near-square that is not square. Changing the
+    // brand icon means changing this hash, which is the point.
+    [Fact]
+    public void TheIconIsTheOneOnTheDiagridNuGetProfile()
+    {
+        const string profileIcon = "e8cd870fed329c15809a256e179a62c93c61d98d657040287a6fcd7cf2268c2f";
+
+        var png = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "packaging", "logo.png"));
+
+        Assert.Equal(profileIcon, Convert.ToHexString(SHA256.HashData(png)).ToLowerInvariant());
     }
 }
