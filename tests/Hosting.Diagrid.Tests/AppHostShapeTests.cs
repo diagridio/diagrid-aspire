@@ -157,9 +157,17 @@ public class AppHostShapeTests
     {
         var wait = Assert.Single(WaitsOnProject(resource, project));
         Assert.Equal(WaitType.WaitUntilHealthy, wait.WaitType);
+
+        // WaitFor's two-argument overload leaves WaitBehavior unset, which means the host's default applies.
+        // Aspire documents that default as WaitOnResourceUnavailable: keep waiting while the dependency is
+        // unavailable, so it can recover. A Diagrid project that failed to provision has nothing to recover
+        // to, so the dependent would sit in Waiting with no error and no cause. Ask for the other behaviour
+        // explicitly rather than inheriting a default that suits restartable resources.
+        Assert.Equal(WaitBehavior.StopOnResourceUnavailable, wait.WaitBehavior);
     }
 
     // Mutation: put WaitForCompletion back on either site -> the type is WaitForCompletion and this fails.
+    // Mutation: drop the WaitBehavior argument from either site -> WaitBehavior is null and this fails.
     [Fact]
     public void App_and_proxy_wait_for_the_diagrid_project_to_be_running()
     {
