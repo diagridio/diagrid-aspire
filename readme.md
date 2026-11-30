@@ -254,8 +254,6 @@ The rename stopped deliberately at these, and a find-and-replace over them break
 - **The release notes below.** They record what earlier versions renamed. Rewriting them would make them
   describe renames that never happened.
 - **`PackageTags`.** It still carries `catalyst`, so a search for the old name finds the new package.
-- **The `CATALYST_API_KEY` repository secret**, until a maintainer renames it. Not to `DIAGRID_API_KEY`:
-  the Diagrid CLI reads that name itself.
 
 ## Upgrading to the Diagrid rename
 

@@ -2,7 +2,7 @@ name: "Nightly (real Diagrid)"
 
 # Runs the opt-in smoke suite and re-captures the CLI fixtures against a real Diagrid account.
 # It is NOT a required check and never gates a merge: a failure opens an issue, fixture drift opens a PR.
-# Skipped entirely when the CATALYST_API_KEY secret is absent (forks, or a repo without the account).
+# Skipped entirely when the DIAGRID_API_KEY secret is absent (forks, or a repo without the account).
 #
 # This repo is public and the secret is live, so:
 #  - the API key is exposed to the login step only, never to the job as a whole or to third-party actions;
@@ -35,16 +35,14 @@ jobs:
     timeout-minutes: 60
     env:
       # A boolean only: the secret itself is not in the job environment.
-      # The secret keeps its old name on purpose: renaming a repository secret is a maintainer step,
-      # and DIAGRID_API_KEY is a name the Diagrid CLI reads itself, so it is not the one to move to.
-      HAS_DIAGRID_KEY: ${{ secrets.CATALYST_API_KEY != '' }}
+      HAS_DIAGRID_KEY: ${{ secrets.DIAGRID_API_KEY != '' }}
 
     steps:
       - name: "Gate on the API key"
         id: gate
         run: |
           if [ "$HAS_DIAGRID_KEY" != "true" ]; then
-            echo "CATALYST_API_KEY is not set; skipping the nightly run."
+            echo "DIAGRID_API_KEY is not set; skipping the nightly run."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -94,16 +92,21 @@ jobs:
       # config dir, so wherever the CLI keeps it, it lands in there, and "Remove stored credentials" below deletes
       # that directory wholesale and then PROVES the credential is gone. No guessing at the CLI's config path.
       #
-      # The key itself is only in this step's environment.
+      # The key itself is only in this step's environment, and it is NOT named DIAGRID_API_KEY there.
+      # The CLI reads that variable itself: with it set, an unauthenticated `diagrid project list` answers
+      # "Invalid apikey" instead of starting a device-code login. Exporting the secret under that name would
+      # authenticate every step in scope straight from the environment, which would survive the credential
+      # removal below and make its proof meaningless. The repository secret keeps the name; the variable
+      # does not.
       - name: "Log in"
         if: steps.gate.outputs.enabled == 'true'
         env:
-          CATALYST_API_KEY: ${{ secrets.CATALYST_API_KEY }}
-          HOME: ${{ runner.temp }}/catalyst-home
-          XDG_CONFIG_HOME: ${{ runner.temp }}/catalyst-home/.config
+          SMOKE_API_KEY: ${{ secrets.DIAGRID_API_KEY }}
+          HOME: ${{ runner.temp }}/diagrid-home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/diagrid-home/.config
         run: |
           mkdir -p "$HOME" "$XDG_CONFIG_HOME"
-          diagrid login --api-key "$CATALYST_API_KEY" --no-browser > /dev/null
+          diagrid login --api-key "$SMOKE_API_KEY" --no-browser > /dev/null
           # `login` is NOT proof the key works. The CLI only validates an API key when a credential already
           # exists: testAPIKeyLogin returns early if the credential store read fails ("ignoring error, this
           # means its not authenticated"). On a fresh runner with an empty isolated HOME that is always the
@@ -111,7 +114,7 @@ jobs:
           # A revoked key then surfaced three steps later as "Invalid token: apikey not found" from whichever
           # command happened to run first. whoami is the cheapest real call, so the key is proven here instead.
           if ! diagrid whoami --no-color=true > /dev/null 2>&1; then
-            echo "::error title=Invalid CATALYST_API_KEY::diagrid login succeeded but 'diagrid whoami' failed, so the stored key is not accepted by the server. The key is structurally valid (login parses the org id from it) but revoked, deleted, or from another environment. Regenerate it in the Diagrid Console and update the CATALYST_API_KEY secret."
+            echo "::error title=Invalid DIAGRID_API_KEY::diagrid login succeeded but 'diagrid whoami' failed, so the stored key is not accepted by the server. The key is structurally valid (login parses the org id from it) but revoked, deleted, or from another environment. Regenerate it in the Diagrid Console and update the DIAGRID_API_KEY secret."
             exit 1
           fi
 
@@ -122,8 +125,8 @@ jobs:
         continue-on-error: true
         env:
           DIAGRID_SMOKE_ENABLED: "true"
-          HOME: ${{ runner.temp }}/catalyst-home
-          XDG_CONFIG_HOME: ${{ runner.temp }}/catalyst-home/.config
+          HOME: ${{ runner.temp }}/diagrid-home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/diagrid-home/.config
         run: |
           dotnet test tests/Hosting.Diagrid.SmokeTests --no-build --filter "FullyQualifiedName~SmokeTests.SmokeTests" \
             --logger "trx;LogFileName=smoke.trx" --results-directory "$RUNNER_TEMP/smoke-results"
@@ -135,8 +138,8 @@ jobs:
         continue-on-error: true
         env:
           DIAGRID_CAPTURE_FIXTURES_DIR: ${{ github.workspace }}/tests/fixtures
-          HOME: ${{ runner.temp }}/catalyst-home
-          XDG_CONFIG_HOME: ${{ runner.temp }}/catalyst-home/.config
+          HOME: ${{ runner.temp }}/diagrid-home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/diagrid-home/.config
         run: |
           dotnet test tests/Hosting.Diagrid.SmokeTests --no-build --filter "FullyQualifiedName~FixtureCapture" \
             --logger "trx;LogFileName=capture.trx" --results-directory "$RUNNER_TEMP/capture-results"
@@ -148,8 +151,8 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         continue-on-error: true
         env:
-          HOME: ${{ runner.temp }}/catalyst-home
-          XDG_CONFIG_HOME: ${{ runner.temp }}/catalyst-home/.config
+          HOME: ${{ runner.temp }}/diagrid-home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/diagrid-home/.config
         run: |
           mkdir -p tests/fixtures/cli
           diagrid app schema --output json --no-color=true > tests/fixtures/cli/app-schema.json
@@ -216,8 +219,8 @@ jobs:
         id: control
         if: always() && steps.gate.outputs.enabled == 'true'
         env:
-          HOME: ${{ runner.temp }}/catalyst-home
-          XDG_CONFIG_HOME: ${{ runner.temp }}/catalyst-home/.config
+          HOME: ${{ runner.temp }}/diagrid-home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/diagrid-home/.config
         run: bash .github/scripts/probe-auth.sh expect-authenticated
 
       # Backstop for a runner killed mid-test. Fails loudly (no continue-on-error) and runs even after a failure.
@@ -227,8 +230,8 @@ jobs:
         id: sweep
         if: always() && steps.gate.outputs.enabled == 'true'
         env:
-          HOME: ${{ runner.temp }}/catalyst-home
-          XDG_CONFIG_HOME: ${{ runner.temp }}/catalyst-home/.config
+          HOME: ${{ runner.temp }}/diagrid-home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/diagrid-home/.config
         run: bash .github/scripts/sweep-smoke-projects.sh
 
       # create-pull-request below carries a contents:write token and the login persisted a credential on disk, so
@@ -241,7 +244,7 @@ jobs:
         env:
           CONTROL_OUTCOME: ${{ steps.control.outcome }}
         run: |
-          iso="$RUNNER_TEMP/catalyst-home"
+          iso="$RUNNER_TEMP/diagrid-home"
           # Observed locally: the CLI also writes .diagrid/config.json (an org id) into the CURRENT directory, so delete
           # the workspace copy too; the proof below then covers whichever location the credential used.
           rm -rf "$iso" "$GITHUB_WORKSPACE/.diagrid"
