@@ -89,6 +89,10 @@
             "url"
           ]
         },
+        "maxBodySize": {
+          "type": "string",
+          "description": "Overrides the project-level maximum body size for HTTP and gRPC requests handled by this Agent, workflow payloads included (e.g. \"4Mi\", \"8Mi\", \"16Mi\"). When unset, the project's spec.globalAppId.maxBodySize applies."
+        },
         "workflowArchive": {
           "type": "object",
           "title": "AgentSpecWorkflowArchive",
@@ -120,6 +124,33 @@
                   "description": "The binding component type (e.g. \"bindings.aws.s3\")."
                 }
               }
+            }
+          }
+        },
+        "workflowNotifications": {
+          "type": "object",
+          "title": "AgentSpecWorkflowNotifications",
+          "description": "Selects which workflow outcomes raise an alert. Completed workflows are not selectable: the policy reports outcomes that need someone's attention.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "A regular expression the workflow name must match in full. Empty matches every workflow."
+            },
+            "failed": {
+              "type": "boolean",
+              "description": "Notifies workflows that reach the Failed terminal state."
+            },
+            "terminated": {
+              "type": "boolean",
+              "description": "Notifies workflows that reach the Terminated terminal state."
+            },
+            "stalled": {
+              "type": "boolean",
+              "description": "Notifies workflows that reach the Stalled state."
+            },
+            "rootOnly": {
+              "type": "boolean",
+              "description": "Restricts notifications to workflows with no parent, so one failing parent does not also alert for each of its children."
             }
           }
         }
@@ -469,7 +500,7 @@
                   },
                   "workflowNotifications": {
                     "type": "object",
-                    "title": "AgentStatusAppIdsItemSpecWorkflowNotifications",
+                    "title": "AgentSpecWorkflowNotifications",
                     "description": "Selects which workflow outcomes raise an alert. Completed workflows are not selectable: the policy reports outcomes that need someone's attention.",
                     "properties": {
                       "name": {
@@ -539,7 +570,7 @@
                       "scaling": {
                         "type": "object",
                         "title": "AgentStatusAppIdsItemSpecComputeScaling",
-                        "description": "Sets how workers are started and stopped. Every value must be above zero.",
+                        "description": "Sets how workers are started and stopped. Every value must be above zero, except failedStartsResetSeconds, where zero turns the reset off.",
                         "properties": {
                           "cooldownSeconds": {
                             "type": "integer",
@@ -559,7 +590,12 @@
                           "maxFailedStarts": {
                             "type": "integer",
                             "format": "int32",
-                            "description": "The number of consecutive failed starts after which no more workers are started until spec.compute changes, or the App ID's work drops to zero and returns."
+                            "description": "The number of consecutive failed starts after which no more workers are started until spec.compute changes, the App ID's work drops to zero and returns, or failedStartsResetSeconds pass."
+                          },
+                          "failedStartsResetSeconds": {
+                            "type": "integer",
+                            "format": "int32",
+                            "description": "How long after the last failed start the failed-start count resets, which lets workers start again after the limit of maxFailedStarts is reached. Unset or zero, the count does not reset with time."
                           },
                           "minConnectionSeconds": {
                             "type": "integer",
@@ -570,6 +606,21 @@
                             "type": "integer",
                             "format": "int32",
                             "description": "How long to wait, after a configuration update, for workers to reconnect before starting one."
+                          },
+                          "stopTimeoutSeconds": {
+                            "type": "integer",
+                            "format": "int32",
+                            "description": "Bounds each call that stops a worker. A call that has not returned by then is a failed stop."
+                          },
+                          "stopBackoffSeconds": {
+                            "type": "integer",
+                            "format": "int32",
+                            "description": "How long to wait after a failed stop of a worker before stopping it again."
+                          },
+                          "maxFailedStops": {
+                            "type": "integer",
+                            "format": "int32",
+                            "description": "The number of failed stops of a worker after which no more stops are tried. The worker runs until the provider ends it."
                           }
                         }
                       }

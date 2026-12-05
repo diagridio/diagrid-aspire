@@ -179,39 +179,51 @@ Examples:
   # Create an App whose workload pod carries a label and a managed-identity annotation (self-hosted regions only)
   diagrid app create my-app --project my-project --label team=orders --annotation azure.workload.identity/client-id=00000000-0000-0000-0000-000000000000
 
+  # Create an App whose workflow workers run on an Amazon Bedrock AgentCore Runtime
+  diagrid app create my-app --compute aws-agentcore \
+    --compute-agentcore-runtime-arn arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/order_worker-Xk92bQ \
+    --compute-agentcore-role-arn arn:aws:iam::123456789012:role/diagrid-orders-agent-invoker
+
 
 Flags:
-  -p, --project string                          Name of existing project
-  -e, --endpoint string                         Endpoint used to establish outbound connectivity from the App to your external application
-  -t, --endpoint-token string                   Token used to secure calls from the App to your provided endpoint
-      --endpoint-protocol string                Protocol used to interact with the endpoint: http (default) or grpc
-      --max-body-size string                    Maximum request body size (e.g. "4Mi", "16Mi")
-      --app-channel-timeout-seconds int32       Timeout in seconds for the sidecar to connect to the application endpoint
-  -c, --app-config string                       Name of the Dapr Configuration the App loads, e.g. for tracing, access control or feature flags. It is the Configuration "diagrid app access" edits, so Apps bound to the same Configuration share its access rules
-      --workflow-api string                     Workflow API the App's workflows use: dapr (default) or temporal (preview)
-      --enable-app-health-check                 Enable application-level health probing
-      --app-health-check-path string            Health check endpoint path (e.g. /healthz)
-      --app-health-probe-interval int32         Health probe interval in seconds
-      --app-health-probe-timeout int32          Health probe timeout in milliseconds
-      --app-health-threshold int32              Failure threshold before marking unhealthy
-  -w, --wait                                    Wait for long-running resource creation to finish
-      --ignore-if-exists                        Exit with success if the App already exists instead of returning an error
-      --archive-binding-name string             Output-binding component name to write archived workflow history through. Setting this enables archiving
-      --archive-binding-type string             Binding component type for the archive destination (e.g., "bindings.aws.s3")
-      --enable-workflow-archive strings         Workflow statuses to archive: COMPLETED, FAILED, TERMINATED. Comma-separated or repeated. Statuses not listed are not archived
-      --workflow-notifications-name string      Regular expression the workflow name must match in full for a notification to be raised. Empty matches every workflow
-      --enable-workflow-notifications strings   Workflow statuses to raise a notification for: FAILED, TERMINATED, STALLED. Comma-separated or repeated. Statuses not listed raise no notification
-      --workflow-notifications-root-only        Only raise notifications for workflows with no parent
-      --label stringToString                    Label (key=value) applied to the App's workload pod and service account. Repeatable. Only supported in self-hosted regions (default [])
-      --annotation stringToString               Annotation (key=value) applied to the App's workload pod and service account, e.g. for managed identity. Repeatable. Only supported in self-hosted regions (default [])
-      --compute string                          Serverless compute that runs the workflow workers, started when there is work and stopped when there is none
-      --compute-cooldown-seconds int32          Seconds the App ID must have no pending and no in-flight work before its workers are stopped. Unset takes the default
-      --compute-start-timeout-seconds int32     Seconds a started worker has to connect before the start counts as failed. Unset takes the default
-      --compute-start-backoff-seconds int32     Seconds to wait after a failed start before starting a worker again. Unset takes the default
-      --compute-max-failed-starts int32         Consecutive failed starts after which no more workers are started. Unset takes the default
-      --compute-min-connection-seconds int32    Seconds a worker must stay connected for the failed-start count to reset. Unset takes the default
-      --compute-reconnect-grace-seconds int32   Seconds to wait after a configuration update for workers to reconnect before starting one. Unset takes the default
-  -h, --help                                    help for create
+  -p, --project string                              Name of existing project
+  -e, --endpoint string                             Endpoint used to establish outbound connectivity from the App to your external application
+  -t, --endpoint-token string                       Token used to secure calls from the App to your provided endpoint
+      --endpoint-protocol string                    Protocol used to interact with the endpoint: http (default) or grpc
+      --max-body-size string                        Maximum request body size (e.g. "4Mi", "16Mi")
+      --app-channel-timeout-seconds int32           Timeout in seconds for the sidecar to connect to the application endpoint
+  -c, --app-config string                           Name of the Dapr Configuration the App loads, e.g. for tracing, access control or feature flags. It is the Configuration "diagrid app access" edits, so Apps bound to the same Configuration share its access rules
+      --workflow-api string                         Workflow API the App's workflows use: dapr (default) or temporal (preview)
+      --enable-app-health-check                     Enable application-level health probing
+      --app-health-check-path string                Health check endpoint path (e.g. /healthz)
+      --app-health-probe-interval int32             Health probe interval in seconds
+      --app-health-probe-timeout int32              Health probe timeout in milliseconds
+      --app-health-threshold int32                  Failure threshold before marking unhealthy
+  -w, --wait                                        Wait for long-running resource creation to finish
+      --ignore-if-exists                            Exit with success if the App already exists instead of returning an error
+      --archive-binding-name string                 Output-binding component name to write archived workflow history through. Setting this enables archiving
+      --archive-binding-type string                 Binding component type for the archive destination (e.g., "bindings.aws.s3")
+      --enable-workflow-archive strings             Workflow statuses to archive: COMPLETED, FAILED, TERMINATED. Comma-separated or repeated. Statuses not listed are not archived
+      --workflow-notifications-name string          Regular expression the workflow name must match in full for a notification to be raised. Empty matches every workflow
+      --enable-workflow-notifications strings       Workflow statuses to raise a notification for: FAILED, TERMINATED, STALLED. Comma-separated or repeated. Statuses not listed raise no notification
+      --workflow-notifications-root-only            Only raise notifications for workflows with no parent
+      --label stringToString                        Label (key=value) applied to the App's workload pod and service account. Repeatable. Only supported in self-hosted regions (default [])
+      --annotation stringToString                   Annotation (key=value) applied to the App's workload pod and service account, e.g. for managed identity. Repeatable. Only supported in self-hosted regions (default [])
+      --compute string                              Serverless compute that runs the workflow workers, started when there is work and stopped when there is none: aws-agentcore
+      --compute-agentcore-runtime-arn string        ARN of the Amazon Bedrock AgentCore Runtime that runs the workers (--compute aws-agentcore)
+      --compute-agentcore-endpoint-name string      AgentCore Runtime endpoint that selects the code version new workers run. Defaults to DEFAULT, which follows the newest version (--compute aws-agentcore)
+      --compute-agentcore-role-arn string           ARN of the IAM role Diagrid assumes to start and stop sessions, which trusts the App ID's regional identity (--compute aws-agentcore)
+      --compute-cooldown-seconds int32              Seconds the App ID must have no pending and no in-flight work before its workers are stopped. Unset takes the default
+      --compute-start-timeout-seconds int32         Seconds a started worker has to connect before the start counts as failed. Unset takes the default
+      --compute-start-backoff-seconds int32         Seconds to wait after a failed start before starting a worker again. Unset takes the default
+      --compute-max-failed-starts int32             Consecutive failed starts after which no more workers are started. Unset takes the default
+      --compute-min-connection-seconds int32        Seconds a worker must stay connected for the failed-start count to reset. Unset takes the default
+      --compute-reconnect-grace-seconds int32       Seconds to wait after a configuration update for workers to reconnect before starting one. Unset takes the default
+      --compute-failed-starts-reset-seconds int32   Seconds after the last failed start for the failed-start count to reset, so workers start again after the limit is reached. 0 turns the reset off. Unset takes the default
+      --compute-stop-timeout-seconds int32          Seconds a call that stops a worker has to return before the stop counts as failed. Unset takes the default
+      --compute-stop-backoff-seconds int32          Seconds to wait after a failed stop of a worker before stopping it again. Unset takes the default
+      --compute-max-failed-stops int32              Failed stops of a worker after which no more stops are tried, and the worker runs until the provider ends it. Unset takes the default
+  -h, --help                                        help for create
 
 Global Flags:
       --api-key string   Diagrid Cloud API key
@@ -259,27 +271,49 @@ Examples:
   # Create an Agent with an endpoint
   diagrid agent create my-agent --project my-project --endpoint https://myagent.myorg.com/
 
+  # Create an Agent that accepts request and workflow payloads up to 16Mi
+  diagrid agent create my-agent --project my-project --max-body-size 16Mi
+
+  # Create an Agent that raises a notification for failed and stalled workflows
+  diagrid agent create my-agent --project my-project --enable-workflow-notifications FAILED,STALLED
+
+  # Create an Agent whose workflow workers run on an Amazon Bedrock AgentCore Runtime
+  diagrid agent create my-agent --compute aws-agentcore \
+    --compute-agentcore-runtime-arn arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/order_worker-Xk92bQ \
+    --compute-agentcore-role-arn arn:aws:iam::123456789012:role/diagrid-orders-agent-invoker
+
 
 Flags:
-  -p, --project string                          Name of existing project
-  -e, --endpoint string                         Endpoint used to establish outbound connectivity from the Agent to your external application
-  -t, --endpoint-token string                   Token used to secure calls from the Agent to your provided endpoint
-      --endpoint-protocol string                Protocol used to interact with the endpoint: http (default) or grpc
-  -w, --wait                                    Wait for long-running resource creation to finish
-      --ignore-if-exists                        Exit with success if the Agent already exists instead of returning an error
-      --archive-binding-name string             Output-binding component name to write archived workflow history through. Setting this enables archiving
-      --archive-binding-type string             Binding component type for the archive destination (e.g., "bindings.aws.s3")
-      --enable-workflow-archive strings         Workflow statuses to archive: COMPLETED, FAILED, TERMINATED. Comma-separated or repeated. Statuses not listed are not archived
-      --label stringToString                    Label (key=value) applied to the Agent's workload pod and service account. Repeatable. Only supported in self-hosted regions (default [])
-      --annotation stringToString               Annotation (key=value) applied to the Agent's workload pod and service account, e.g. for managed identity. Repeatable. Only supported in self-hosted regions (default [])
-      --compute string                          Serverless compute that runs the workflow workers, started when there is work and stopped when there is none
-      --compute-cooldown-seconds int32          Seconds the App ID must have no pending and no in-flight work before its workers are stopped. Unset takes the default
-      --compute-start-timeout-seconds int32     Seconds a started worker has to connect before the start counts as failed. Unset takes the default
-      --compute-start-backoff-seconds int32     Seconds to wait after a failed start before starting a worker again. Unset takes the default
-      --compute-max-failed-starts int32         Consecutive failed starts after which no more workers are started. Unset takes the default
-      --compute-min-connection-seconds int32    Seconds a worker must stay connected for the failed-start count to reset. Unset takes the default
-      --compute-reconnect-grace-seconds int32   Seconds to wait after a configuration update for workers to reconnect before starting one. Unset takes the default
-  -h, --help                                    help for create
+  -p, --project string                              Name of existing project
+  -e, --endpoint string                             Endpoint used to establish outbound connectivity from the Agent to your external application
+  -t, --endpoint-token string                       Token used to secure calls from the Agent to your provided endpoint
+      --endpoint-protocol string                    Protocol used to interact with the endpoint: http (default) or grpc
+  -w, --wait                                        Wait for long-running resource creation to finish
+      --ignore-if-exists                            Exit with success if the Agent already exists instead of returning an error
+      --archive-binding-name string                 Output-binding component name to write archived workflow history through. Setting this enables archiving
+      --archive-binding-type string                 Binding component type for the archive destination (e.g., "bindings.aws.s3")
+      --enable-workflow-archive strings             Workflow statuses to archive: COMPLETED, FAILED, TERMINATED. Comma-separated or repeated. Statuses not listed are not archived
+      --max-body-size string                        Maximum body size for HTTP and gRPC requests handled by the Agent, workflow payloads included (e.g. "4Mi", "16Mi"). Overrides the project-level setting
+      --workflow-notifications-name string          Regular expression the workflow name must match in full for a notification to be raised. Requires --enable-workflow-notifications
+      --enable-workflow-notifications strings       Workflow statuses to raise a notification for: FAILED, TERMINATED, STALLED. Comma-separated or repeated. Unset follows the project's default
+      --workflow-notifications-root-only            Only raise notifications for workflows with no parent. Requires --enable-workflow-notifications
+      --label stringToString                        Label (key=value) applied to the Agent's workload pod and service account. Repeatable. Only supported in self-hosted regions (default [])
+      --annotation stringToString                   Annotation (key=value) applied to the Agent's workload pod and service account, e.g. for managed identity. Repeatable. Only supported in self-hosted regions (default [])
+      --compute string                              Serverless compute that runs the workflow workers, started when there is work and stopped when there is none: aws-agentcore
+      --compute-agentcore-runtime-arn string        ARN of the Amazon Bedrock AgentCore Runtime that runs the workers (--compute aws-agentcore)
+      --compute-agentcore-endpoint-name string      AgentCore Runtime endpoint that selects the code version new workers run. Defaults to DEFAULT, which follows the newest version (--compute aws-agentcore)
+      --compute-agentcore-role-arn string           ARN of the IAM role Diagrid assumes to start and stop sessions, which trusts the App ID's regional identity (--compute aws-agentcore)
+      --compute-cooldown-seconds int32              Seconds the App ID must have no pending and no in-flight work before its workers are stopped. Unset takes the default
+      --compute-start-timeout-seconds int32         Seconds a started worker has to connect before the start counts as failed. Unset takes the default
+      --compute-start-backoff-seconds int32         Seconds to wait after a failed start before starting a worker again. Unset takes the default
+      --compute-max-failed-starts int32             Consecutive failed starts after which no more workers are started. Unset takes the default
+      --compute-min-connection-seconds int32        Seconds a worker must stay connected for the failed-start count to reset. Unset takes the default
+      --compute-reconnect-grace-seconds int32       Seconds to wait after a configuration update for workers to reconnect before starting one. Unset takes the default
+      --compute-failed-starts-reset-seconds int32   Seconds after the last failed start for the failed-start count to reset, so workers start again after the limit is reached. 0 turns the reset off. Unset takes the default
+      --compute-stop-timeout-seconds int32          Seconds a call that stops a worker has to return before the stop counts as failed. Unset takes the default
+      --compute-stop-backoff-seconds int32          Seconds to wait after a failed stop of a worker before stopping it again. Unset takes the default
+      --compute-max-failed-stops int32              Failed stops of a worker after which no more stops are tried, and the worker runs until the provider ends it. Unset takes the default
+  -h, --help                                        help for create
 
 Global Flags:
       --api-key string   Diagrid Cloud API key
