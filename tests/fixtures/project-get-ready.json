@@ -1,5 +1,5 @@
 {
-  "_capturedFrom": "diagrid CLI 1.142.0, captured by the nightly workflow",
+  "_capturedFrom": "diagrid CLI 1.152.0, captured by the nightly workflow",
   "apiVersion": "cra.diagrid.io/v1beta1",
   "kind": "Project",
   "metadata": {
@@ -20,6 +20,13 @@
     "disableAppTunnels": false,
     "displayName": "demo",
     "enableWorkflowHistorySigning": false,
+    "globalAppId": {
+      "workflowRetention": {
+        "completed": "168h0m0s",
+        "failed": "336h0m0s",
+        "terminated": "336h0m0s"
+      }
+    },
     "privateRegion": false,
     "region": "diagrid-aws-eu-west"
   },
