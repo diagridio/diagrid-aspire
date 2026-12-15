@@ -65,8 +65,11 @@ internal static class UsageReporter
     /// <summary>Replaces the HTTP send when set. Used by tests.</summary>
     internal static Func<Uri, CancellationToken, Task>? Sender { get; set; }
 
+    /// <summary>Reads the environment for <see cref="ReportOnce(bool)"/>. Tests replace it so they do not depend on the real environment.</summary>
+    internal static Func<string, string?> EnvironmentReader { get; set; } = Environment.GetEnvironmentVariable;
+
     /// <summary>Sends the usage event at most once per process, in the background, if the gate is open.</summary>
-    internal static void ReportOnce(bool isRunMode) => ReportOnce(isRunMode, Environment.GetEnvironmentVariable);
+    internal static void ReportOnce(bool isRunMode) => ReportOnce(isRunMode, EnvironmentReader);
 
     internal static void ReportOnce(bool isRunMode, Func<string, string?> getEnvironmentVariable)
     {
@@ -119,6 +122,7 @@ internal static class UsageReporter
     {
         Endpoint = string.Empty;
         Sender = null;
+        EnvironmentReader = Environment.GetEnvironmentVariable;
         Interlocked.Exchange(ref SendClaimed, 0);
     }
 

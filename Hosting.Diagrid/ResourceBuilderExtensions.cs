@@ -9,6 +9,7 @@ using Aspire.Hosting.ApplicationModel;
 using Diagrid.Aspire.Hosting.Cli;
 using Diagrid.Aspire.Hosting.ComponentSpec;
 using Diagrid.Aspire.Hosting.Model;
+using Diagrid.Aspire.Hosting.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Diagrid.Aspire.Hosting;
@@ -46,8 +47,13 @@ public static partial class ResourceBuilderExtensions
             DisplayText = "Diagrid Console",
         });
 
+        var isRunMode = applicationBuilder.ExecutionContext.IsRunMode;
+
         diagridProject.OnInitializeResource(async (resource, initializeResourceEvent, cancellationToken) =>
         {
+            // Reports anonymous usage once per process, in the background. Setting DO_NOT_TRACK=1 turns it off.
+            UsageReporter.ReportOnce(isRunMode);
+
             var eventing = initializeResourceEvent.Eventing;
             var services = initializeResourceEvent.Services;
 
