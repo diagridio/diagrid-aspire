@@ -51,7 +51,7 @@ public static partial class ResourceBuilderExtensions
 
         diagridProject.OnInitializeResource(async (resource, initializeResourceEvent, cancellationToken) =>
         {
-            // Reports anonymous usage once per process, in the background. Setting DO_NOT_TRACK=1 turns it off.
+            // Reports usage once per process, in the background. See Usage analytics in the readme for what is sent and how to turn it off.
             UsageReporter.ReportOnce(isRunMode);
 
             var eventing = initializeResourceEvent.Eventing;

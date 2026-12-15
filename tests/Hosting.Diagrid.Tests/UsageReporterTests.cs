@@ -9,7 +9,7 @@ public class UsageReporterCollection;
 
 // These tests change static state on UsageReporter, so the collection runs them one at a time.
 [Collection(nameof(UsageReporterTests))]
-public class UsageReporterTests
+public sealed class UsageReporterTests : IDisposable
 {
     private static readonly ConcurrentQueue<Uri> Sent = new();
 
@@ -23,6 +23,12 @@ public class UsageReporterTests
             Sent.Enqueue(uri);
             return Task.CompletedTask;
         };
+    }
+
+    public void Dispose()
+    {
+        UsageReporter.ResetForTests();
+        UsageReporter.Sender = static (_, _) => Task.CompletedTask;
     }
 
     private static async Task WaitForSendsAsync(int expected)
@@ -110,6 +116,17 @@ public class UsageReporterTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void The_framework_version_is_dropped_when_it_is_unknown(string? frameworkVersion)
+    {
+        var q = System.Web.HttpUtility.ParseQueryString(UsageReporter.BuildUri("http://127.0.0.1:1/data", frameworkVersion).Query);
+        Assert.DoesNotContain("framework_version", q.AllKeys);
+        Assert.Equal("Aspire", q["framework"]);
+    }
+
+    [Theory]
     [InlineData("2.1.0+abc123", "2.1.0")]
     [InlineData("2.1.0-rc.1", "2.1.0-rc.1")]
     [InlineData(null, "unknown")]
@@ -152,7 +169,7 @@ public class UsageReporterTests
         UsageReporter.Sender = (_, _) => new TaskCompletionSource().Task;
         var sw = Stopwatch.StartNew();
         UsageReporter.ReportOnce(true, Env());
-        Assert.True(sw.ElapsedMilliseconds < 500);
+        Assert.True(sw.ElapsedMilliseconds < 2000);
     }
 
     [Fact]

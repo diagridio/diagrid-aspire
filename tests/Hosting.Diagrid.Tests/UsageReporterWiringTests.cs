@@ -66,7 +66,7 @@ public sealed class UsageReporterWiringTests : IDisposable
             Assert.False(builder.ExecutionContext.IsRunMode);
 
             await InitializeAsync(builder);
-            await WaitForSendsAsync(1);
+            await Task.Delay(300);
 
             Assert.Empty(Sent);
         }

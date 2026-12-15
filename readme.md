@@ -243,7 +243,7 @@ Every run compares what the AppHost declares against what is in Diagrid. What ha
 
 ## Usage analytics
 
-This package sends one usage event each time you run an AppHost, so Diagrid can see which versions and platforms are in use, and which organisations use the package. Reo, which operates the endpoint, infers the organisation from the request's source IP address. The event carries no personal or application data. It is sent at most once per AppHost process, in the background, when the Diagrid project resource starts. It only reports in run mode, so `aspire publish` and deployments never send it.
+This package sends one usage event each time you run an AppHost, so Diagrid can see which versions and platforms are in use, and which organisations use the package. Reo, which operates the endpoint, infers the organisation from the request's source IP address. The payload carries no personal or application data. It is sent at most once per AppHost process, in the background, when the Diagrid project resource starts. It only reports in run mode, so `aspire publish` and deployments never send it.
 
 The event contains:
 

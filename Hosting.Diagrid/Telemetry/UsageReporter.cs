@@ -10,8 +10,8 @@ using System.Threading.Tasks;
 namespace Diagrid.Aspire.Hosting.Telemetry;
 
 /// <summary>
-/// Anonymous usage reporting for this package: decides whether an event may be sent and builds its
-/// request. Reports the package version and the host platform only; no application data is collected.
+/// Usage reporting for this package: decides whether an event may be sent and builds its request.
+/// See Usage analytics in the readme for what is sent and how to turn it off.
 /// </summary>
 internal static class UsageReporter
 {
@@ -47,7 +47,8 @@ internal static class UsageReporter
         "JENKINS_URL",
     ];
 
-    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(1) };
+    // Lazy, so a failure creating the client cannot surface as a type initializer error.
+    private static readonly Lazy<HttpClient> Client = new(() => new HttpClient { Timeout = TimeSpan.FromSeconds(1) });
 
     private static int SendClaimed;
 
@@ -69,7 +70,19 @@ internal static class UsageReporter
     internal static Func<string, string?> EnvironmentReader { get; set; } = Environment.GetEnvironmentVariable;
 
     /// <summary>Sends the usage event at most once per process, in the background, if the gate is open.</summary>
-    internal static void ReportOnce(bool isRunMode) => ReportOnce(isRunMode, EnvironmentReader);
+    internal static void ReportOnce(bool isRunMode)
+    {
+#pragma warning disable CA1031 // Reporting must never affect the caller, so every failure is swallowed.
+        try
+        {
+            ReportOnce(isRunMode, EnvironmentReader);
+        }
+        catch (Exception)
+        {
+            // Nothing to do: a failed report is not worth surfacing.
+        }
+#pragma warning restore CA1031
+    }
 
     internal static void ReportOnce(bool isRunMode, Func<string, string?> getEnvironmentVariable)
     {
@@ -101,8 +114,8 @@ internal static class UsageReporter
                     }
 
                     using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-                    request.Headers.UserAgent.ParseAdd($"{Product}/{PackageVersionFrom(typeof(UsageReporter).Assembly)}");
-                    using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                    request.Headers.TryAddWithoutValidation("User-Agent", $"{Product}/{PackageVersionFrom(typeof(UsageReporter).Assembly)}");
+                    using var response = await Client.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
                 }
                 catch (Exception)
                 {
@@ -163,7 +176,11 @@ internal static class UsageReporter
     }
 
     /// <summary>Builds the request URI: the registered <c>nuget_runtime</c> keys only, sorted and percent-encoded.</summary>
-    internal static Uri BuildUri(string endpoint)
+    internal static Uri BuildUri(string endpoint) =>
+        BuildUri(endpoint, FrameworkVersionFrom(typeof(global::Aspire.Hosting.DistributedApplication).Assembly));
+
+    /// <summary>The Aspire version is left out of the request when it is null or empty.</summary>
+    internal static Uri BuildUri(string endpoint, string? frameworkVersion)
     {
         var parameters = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -175,8 +192,12 @@ internal static class UsageReporter
             ["arch"] = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
             ["kind"] = "apphost",
             ["framework"] = "Aspire",
-            ["framework_version"] = PackageVersionFrom(typeof(global::Aspire.Hosting.DistributedApplication).Assembly),
         };
+
+        if (!string.IsNullOrWhiteSpace(frameworkVersion))
+        {
+            parameters["framework_version"] = frameworkVersion;
+        }
 
         return new Uri($"{endpoint}?{EncodeQuery(parameters)}");
     }
@@ -194,6 +215,19 @@ internal static class UsageReporter
         catch (Exception)
         {
             return "unknown";
+        }
+    }
+
+    /// <summary>Like <see cref="PackageVersionFrom"/> but <see langword="null"/> instead of <c>"unknown"</c>. Never throws.</summary>
+    internal static string? FrameworkVersionFrom(Assembly? assembly)
+    {
+        try
+        {
+            return assembly is null ? null : CleanInformationalVersion(assembly);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
