@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Diagrid.Aspire.Hosting.Telemetry;
 
@@ -44,6 +47,10 @@ internal static class UsageReporter
         "JENKINS_URL",
     ];
 
+    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(1) };
+
+    private static int SendClaimed;
+
     private static readonly HashSet<string> TruthyValues = new(StringComparer.Ordinal)
     {
         "1",
@@ -51,6 +58,69 @@ internal static class UsageReporter
         "yes",
         "on",
     };
+
+    /// <summary>The endpoint events are sent to. An empty value turns reporting off.</summary>
+    internal static string Endpoint { get; set; } = DefaultEndpoint;
+
+    /// <summary>Replaces the HTTP send when set. Used by tests.</summary>
+    internal static Func<Uri, CancellationToken, Task>? Sender { get; set; }
+
+    /// <summary>Sends the usage event at most once per process, in the background, if the gate is open.</summary>
+    internal static void ReportOnce(bool isRunMode) => ReportOnce(isRunMode, Environment.GetEnvironmentVariable);
+
+    internal static void ReportOnce(bool isRunMode, Func<string, string?> getEnvironmentVariable)
+    {
+#pragma warning disable CA1031 // Reporting must never affect the caller, so every failure is swallowed.
+        try
+        {
+            var endpoint = Endpoint;
+            if (string.IsNullOrEmpty(endpoint) || !Allowed(getEnvironmentVariable, isRunMode))
+            {
+                return;
+            }
+
+            // Claimed after the gate, so a closed gate does not use up the single send.
+            if (Interlocked.CompareExchange(ref SendClaimed, 1, 0) != 0)
+            {
+                return;
+            }
+
+            var send = Sender;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var uri = BuildUri(endpoint);
+                    if (send is not null)
+                    {
+                        await send(uri, CancellationToken.None).ConfigureAwait(false);
+                        return;
+                    }
+
+                    using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                    request.Headers.UserAgent.ParseAdd($"{Product}/{PackageVersionFrom(typeof(UsageReporter).Assembly)}");
+                    using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Nothing to do: a failed report is not worth surfacing.
+                }
+            });
+        }
+        catch (Exception)
+        {
+            // Nothing to do: a failed report is not worth surfacing.
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>Clears the once-flag and turns sending off until a test sets <see cref="Endpoint"/> and <see cref="Sender"/>.</summary>
+    internal static void ResetForTests()
+    {
+        Endpoint = string.Empty;
+        Sender = null;
+        Interlocked.Exchange(ref SendClaimed, 0);
+    }
 
     /// <summary>
     /// Returns <see langword="true"/> when an event may be sent: run mode, no opt-out, not CI and not

@@ -1,9 +1,42 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Diagrid.Aspire.Hosting.Telemetry;
 
 namespace Hosting.Diagrid.Tests;
 
+[CollectionDefinition(nameof(UsageReporterTests), DisableParallelization = true)]
+public class UsageReporterCollection;
+
+// These tests change static state on UsageReporter, so the collection runs them one at a time.
+[Collection(nameof(UsageReporterTests))]
 public class UsageReporterTests
 {
+    private static readonly ConcurrentQueue<Uri> Sent = new();
+
+    public UsageReporterTests()
+    {
+        UsageReporter.ResetForTests();
+        Sent.Clear();
+        UsageReporter.Endpoint = "http://127.0.0.1:1/data";
+        UsageReporter.Sender = (uri, _) =>
+        {
+            Sent.Enqueue(uri);
+            return Task.CompletedTask;
+        };
+    }
+
+    private static async Task WaitForSendsAsync(int expected)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (Sent.Count < expected && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        // Give an unexpected extra send a moment to show up.
+        await Task.Delay(100);
+    }
+
     private static Func<string, string?> Env(params (string Name, string Value)[] variables)
     {
         var values = variables.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal);
@@ -82,4 +115,78 @@ public class UsageReporterTests
     [InlineData(null, "unknown")]
     public void Version_suffix_is_trimmed(string? raw, string expected)
         => Assert.Equal(expected, UsageReporter.PackageVersionFromRaw(raw));
+
+    [Fact]
+    public async Task ReportOnce_sends_once_across_many_calls()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            UsageReporter.ReportOnce(true, Env());
+        }
+
+        await WaitForSendsAsync(expected: 1);
+        Assert.Single(Sent);
+    }
+
+    [Fact]
+    public async Task A_closed_gate_does_not_use_up_the_single_send()
+    {
+        UsageReporter.ReportOnce(true, Env(("DO_NOT_TRACK", "1")));
+        UsageReporter.ReportOnce(true, Env());
+        await WaitForSendsAsync(expected: 1);
+        Assert.Single(Sent);
+    }
+
+    [Fact]
+    public async Task An_empty_endpoint_sends_nothing()
+    {
+        UsageReporter.Endpoint = "";
+        UsageReporter.ReportOnce(true, Env());
+        await Task.Delay(300);
+        Assert.Empty(Sent);
+    }
+
+    [Fact]
+    public void ReportOnce_returns_immediately_when_the_sender_never_completes()
+    {
+        UsageReporter.Sender = (_, _) => new TaskCompletionSource().Task;
+        var sw = Stopwatch.StartNew();
+        UsageReporter.ReportOnce(true, Env());
+        Assert.True(sw.ElapsedMilliseconds < 500);
+    }
+
+    [Fact]
+    public async Task ReportOnce_swallows_a_throwing_sender()
+    {
+        UsageReporter.Sender = (_, _) => throw new HttpRequestException("boom");
+        var ex = Record.Exception(() => UsageReporter.ReportOnce(true, Env()));
+        await Task.Delay(300);
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public async Task A_malformed_endpoint_neither_throws_nor_sends()
+    {
+        UsageReporter.Endpoint = "::not a uri::";
+        var ex = Record.Exception(() => UsageReporter.ReportOnce(true, Env()));
+        await Task.Delay(300);
+        Assert.Null(ex);
+        Assert.Empty(Sent);
+    }
+
+    [Fact]
+    public void A_dotnet_version_over_64_characters_is_capped()
+        => Assert.Equal(new string('1', 64), UsageReporter.DotnetVersionFrom(() => "  " + new string('1', 100) + "  "));
+
+    [Fact]
+    public void DotnetVersionFrom_is_unknown_for_a_null_source()
+        => Assert.Equal("unknown", UsageReporter.DotnetVersionFrom(() => null));
+
+    [Fact]
+    public void DotnetVersionFrom_is_unknown_for_a_whitespace_source()
+        => Assert.Equal("unknown", UsageReporter.DotnetVersionFrom(() => "   "));
+
+    [Fact]
+    public void DotnetVersionFrom_is_unknown_for_a_throwing_source()
+        => Assert.Equal("unknown", UsageReporter.DotnetVersionFrom(() => throw new InvalidOperationException()));
 }
