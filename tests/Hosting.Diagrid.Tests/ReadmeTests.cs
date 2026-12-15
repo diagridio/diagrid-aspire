@@ -11,7 +11,7 @@ public class ReadmeTests
     [Fact]
     public void TheLiveDocumentationDoesNotTeachTheObsoleteNames()
     {
-        var readme = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "packaging", "readme.md"));
+        var readme = LoadReadme();
         var boundary = readme.IndexOf("## What is still called Catalyst", StringComparison.Ordinal);
         Assert.True(boundary > 0, "The readme no longer has the section that separates live docs from the upgrade notes.");
 
@@ -20,4 +20,24 @@ public class ReadmeTests
         Assert.DoesNotContain("AddCatalystProject", live, StringComparison.Ordinal);
         Assert.DoesNotContain("WithCatalyst", live, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Usage_analytics_is_documented_before_the_release_history()
+    {
+        var readme = LoadReadme();
+        var section = readme.IndexOf("## Usage analytics", StringComparison.Ordinal);
+        Assert.True(section > 0);
+        Assert.True(section < readme.IndexOf("## What is still called Catalyst", StringComparison.Ordinal));
+        foreach (var name in new[]
+        {
+            "DO_NOT_TRACK", "SCARF_NO_ANALYTICS", "DIAGRID_NO_ANALYTICS",
+            "https://telemetry.diagrid.io/data", "https://www.reo.dev/privacy-policy",
+        })
+        {
+            Assert.Contains(name, readme[section..], StringComparison.Ordinal);
+        }
+    }
+
+    private static string LoadReadme() =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "packaging", "readme.md"));
 }
