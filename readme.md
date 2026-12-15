@@ -243,7 +243,7 @@ Every run compares what the AppHost declares against what is in Diagrid. What ha
 
 ## Usage analytics
 
-This package sends one anonymous usage event each time you run an AppHost, so Diagrid can see which versions and platforms are in use. It is sent at most once per AppHost process, in the background, when the Diagrid project resource starts. It only reports in run mode, so `aspire publish` and deployments never send it.
+This package sends one usage event each time you run an AppHost, so Diagrid can see which versions and platforms are in use, and which organisations use the package. Reo, which operates the endpoint, infers the organisation from the request's source IP address. The event carries no personal or application data. It is sent at most once per AppHost process, in the background, when the Diagrid project resource starts. It only reports in run mode, so `aspire publish` and deployments never send it.
 
 The event contains:
 
@@ -252,11 +252,11 @@ The event contains:
 - the operating system (`windows`, `linux` or `darwin`) and CPU architecture
 - that it comes from an Aspire AppHost, and the Aspire version
 
-It never contains project, app or agent names, your Diagrid account, file paths or hostnames.
+The payload never contains project, app or agent names, your Diagrid account, file paths or hostnames.
 
 Nothing is sent in CI (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`, `TRAVIS` or `TF_BUILD` set to `1`, `true`, `yes` or `on`, or `BUILDKITE` or `JENKINS_URL` present) or on Kubernetes (`KUBERNETES_SERVICE_HOST` set).
 
-The event goes to `https://telemetry.diagrid.io/data`, which Reo operates for Diagrid ([Reo privacy policy](https://www.reo.dev/privacy-policy)). Reo uses the request's source IP address to infer the organisation. A failed send is ignored and never delays or fails the AppHost.
+The event goes to `https://telemetry.diagrid.io/data`, which Reo operates for Diagrid ([Reo privacy policy](https://www.reo.dev/privacy-policy)). A failed send is ignored and never delays or fails the AppHost.
 
 To turn it off, set `DO_NOT_TRACK`, `SCARF_NO_ANALYTICS` or `DIAGRID_NO_ANALYTICS` to `1` (`true`, `yes` and `on` also work).
 
